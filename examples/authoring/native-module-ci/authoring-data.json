@@ -16,6 +16,7 @@
       ]
     },
     "thesis": "The rebuild command can succeed while npm blocks the install script that produces pty.node, so verification must test both the artifact and the import.",
+    "hook": "The rebuild command reports success, but pty.node is still absent.",
     "durationBudgetSec": 75,
     "explanationStrategy": {
       "patterns": [

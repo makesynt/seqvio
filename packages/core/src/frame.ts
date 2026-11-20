@@ -108,6 +108,30 @@ export function useSceneLocalFrame(): number | null {
   return sceneFrame.frame;
 }
 
+/** Scene-local output clock, before narration timeMap maps it to authored frames. */
+export function useSceneOutputFrame(): number {
+  const sceneFrame = useContext(SceneLocalFrameContext);
+  const read = () => !sceneFrame ? globalFrame
+    : sceneFrame.type === 'global-start' ? Math.max(0, globalFrame - sceneFrame.globalStart)
+      : sceneFrame.frame;
+  const [frame, setFrame] = useState(read);
+  useEffect(() => {
+    const update = () => setFrame((previous) => {
+      const next = read();
+      return previous === next ? previous : next;
+    });
+    update();
+    if (sceneFrame?.type === 'frame') return undefined;
+    return subscribeGlobalFrame(update);
+  }, [sceneFrame]);
+  return frame;
+}
+
+export function useSceneOutputDuration(): number | undefined {
+  const sceneFrame = useContext(SceneLocalFrameContext);
+  return sceneFrame?.type === 'global-start' ? sceneFrame.outputDuration : undefined;
+}
+
 function interpolateFrame(
   value: number,
   points: Array<{ input: number; output: number }>,

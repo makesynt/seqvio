@@ -6,6 +6,8 @@ Seqvio separates reviewable creative decisions from executable video data:
 source material
   -> EDITORIAL.md
   -> VISUAL-DESIGN.md
+  -> AssetPlan JSON (external resources only)
+  -> accepted AssetManifest JSON
   -> ExplainerDocument JSON
   -> generated TSX
   -> audio alignment, QA, render
@@ -15,6 +17,11 @@ source material
 for people and host agents to read and revise. `ExplainerDocument` is the only
 formal execution IR consumed by Seqvio's validator, compiler, render planning,
 capture adapters, and QA pipeline.
+
+The asset plan requests external files by editorial section and purpose. The
+manifest records accepted local files and their hashes after capture, authoring,
+or generation. See [the asset workflow](./ASSET-WORKFLOW.md) for the contract.
+Neither artifact is required when native Seqvio graphics can explain the work.
 
 ## Editorial plan
 
@@ -62,15 +69,21 @@ seqvio-generate plan-visual \
   --editorial EDITORIAL.md \
   --write-prompt visual-task.md
 
+seqvio-generate plan-assets \
+  --editorial EDITORIAL.md \
+  --visual-design VISUAL-DESIGN.md \
+  --write-prompt asset-task.md
+
 seqvio-generate plan-agent \
   --input source.md \
   --editorial EDITORIAL.md \
   --visual-design VISUAL-DESIGN.md \
+  --asset-plan asset-plan.json \
   --write-prompt ir-task.md \
   --ir-format explainer
 ```
 
-Review the two Markdown artifacts before generating the IR. The final task
+Review the two Markdown artifacts and asset plan before generating the IR. The final task
 instructs the host agent to preserve approved omissions and visual direction,
 rather than reopening creative planning while writing scene data.
 

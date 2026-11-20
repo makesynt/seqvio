@@ -1,4 +1,4 @@
-import type { ExplainerDocument, SceneSpec } from "./explainer-document/schema";
+import type { ExplainerDocument, SceneSpec, VisualBeatAction } from "./explainer-document/schema";
 import type { ExplanationBeatTiming } from "./audio";
 
 export interface PacingPolicy {
@@ -183,6 +183,7 @@ function applyExplanationTiming(
     };
   });
   const startByTarget = new Map<string, number>();
+  const motionByTarget = new Map<string, NonNullable<VisualBeatAction['motion']>>();
   for (const beat of beats) {
     for (const visual of beat.visuals) {
       const offsetFrames = Math.round(((visual.offsetMs ?? 0) / 1000) * fps);
@@ -190,6 +191,7 @@ function applyExplanationTiming(
       const prior = startByTarget.get(visual.targetId);
       if (prior === undefined || start < prior)
         startByTarget.set(visual.targetId, start);
+      if (visual.motion) motionByTarget.set(visual.targetId, visual.motion);
     }
   }
   let timedScene = scene;
@@ -198,7 +200,16 @@ function applyExplanationTiming(
       ...scene,
       elements: scene.elements.map((element) => {
         if (!element.id || !startByTarget.has(element.id)) return element;
-        return { ...element, start: startByTarget.get(element.id)! };
+        const motion = motionByTarget.get(element.id);
+        return {
+          ...element,
+          start: startByTarget.get(element.id)!,
+          ...(element.type === 'image' && motion ? {
+            motionPreset: motion.preset,
+            duration: motion.durationFrames ?? element.duration,
+            easing: motion.easing ?? element.easing,
+          } : {}),
+        };
       }),
       annotations: scene.annotations?.map((annotation) =>
         startByTarget.has(annotation.id)
@@ -303,6 +314,14 @@ function applyExplanationTiming(
           ? { ...target, timeMs: (startByTarget.get(target.id)! / fps) * 1000 }
           : target,
       ),
+    };
+  }
+  if (scene.media?.length) {
+    timedScene = {
+      ...timedScene,
+      media: scene.media.map((item) => startByTarget.has(item.id)
+        ? { ...item, start: startByTarget.get(item.id)! }
+        : item),
     };
   }
   const highlights = beats.map((beat, index) => ({
@@ -415,6 +434,9 @@ export function resolveScenePacing(
   const pacedScene = explanationTiming.scene;
   const minFrames = minimumFrames(fps, policy);
   let durationFrames = baseSceneDurationFrames(pacedScene, fps, policy);
+  durationFrames = Math.max(durationFrames, ...(pacedScene.media ?? []).map(
+    (item) => (item.start ?? 0) + (item.duration ?? minFrames),
+  ));
   if (pacedScene.narration?.trim()) {
     durationFrames = Math.max(
       durationFrames,

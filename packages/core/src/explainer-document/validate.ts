@@ -29,6 +29,7 @@ import {
 } from "../narration-anchor";
 import { validateStyleProfile } from "../style-profile";
 import { isSoundCueName } from "../sound";
+import { validateExplainerAssetUris } from "../assets";
 
 export type CompositionIssue = StoryboardIssue;
 
@@ -809,6 +810,7 @@ function validateAnnotation(
 
 function collectAddressableIds(scene: SceneSpec): string[] {
   const ids: string[] = [scene.id];
+  if (Array.isArray(scene.media)) for (const item of scene.media) if (item && typeof item.id === 'string') ids.push(item.id);
   if (scene.type === "diagram") {
     for (const node of scene.nodes) ids.push(node.id);
     for (const edge of scene.edges) ids.push(edge.id);
@@ -1135,6 +1137,23 @@ function validateExplanation(
             repairable: true,
           });
         }
+        if (isObject(visual) && visual.motion !== undefined) {
+          const motionPath = `${visualPath}.motion`;
+          const imageTarget = scene.type === 'whiteboard' &&
+            scene.elements.some((element) => element.type === 'image' && element.id === visual.targetId);
+          if (!imageTarget) {
+            issue(issues, { severity: 'error', path: motionPath, code: 'unsupported_motion_target', message: 'Beat motion currently requires a whiteboard image target', repairable: true });
+          }
+          if (!isObject(visual.motion) || !['fade', 'rise', 'scale'].includes(String(visual.motion.preset))) {
+            issue(issues, { severity: 'error', path: `${motionPath}.preset`, code: 'unsupported_motion_preset', message: 'Use fade, rise, or scale', repairable: true });
+          }
+          if (isObject(visual.motion) && visual.motion.durationFrames !== undefined && (!Number.isInteger(visual.motion.durationFrames) || Number(visual.motion.durationFrames) <= 0)) {
+            issue(issues, { severity: 'error', path: `${motionPath}.durationFrames`, code: 'invalid_motion_duration', message: 'durationFrames must be a positive integer', repairable: true });
+          }
+          if (isObject(visual.motion) && visual.motion.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(String(visual.motion.easing))) {
+            issue(issues, { severity: 'error', path: `${motionPath}.easing`, code: 'unsupported_motion_easing', message: 'Unsupported easing', repairable: true });
+          }
+        }
       });
     }
     if (beat.sounds !== undefined) {
@@ -1441,6 +1460,54 @@ export function validateExplainerDocument(input: unknown): CompositionIssue[] {
     }
 
     const typedScene = scene as SceneSpec;
+    if (scene.media !== undefined) {
+      if (!Array.isArray(scene.media)) {
+        issue(issues, { severity: 'error', path: `${scenePath}.media`, code: 'invalid_scene_media', message: 'media must be an array', repairable: true });
+      } else scene.media.forEach((item, index) => {
+        const at = `${scenePath}.media[${index}]`;
+        if (!isObject(item)) {
+          issue(issues, { severity: 'error', path: at, code: 'invalid_media_item', message: 'Media item must be an object', repairable: true });
+          return;
+        }
+        if (typeof item.id !== 'string' || !item.id) issue(issues, { severity: 'error', path: `${at}.id`, code: 'missing_media_id', message: 'Media item id is required', repairable: true });
+        if (!['image', 'video'].includes(String(item.kind))) issue(issues, { severity: 'error', path: `${at}.kind`, code: 'unsupported_media_kind', message: 'Use image or video', repairable: true });
+        if (typeof item.src !== 'string' || !item.src) issue(issues, { severity: 'error', path: `${at}.src`, code: 'missing_media_src', message: 'Media source is required', repairable: true });
+        if (!isObject(item.frame) || ['x', 'y', 'width', 'height'].some((key) => typeof (item.frame as Record<string, unknown>)[key] !== 'number' || !Number.isFinite((item.frame as Record<string, unknown>)[key]))) {
+          issue(issues, { severity: 'error', path: `${at}.frame`, code: 'invalid_media_frame', message: 'frame needs finite x, y, width, height', repairable: true });
+        } else if (Number(item.frame.width) <= 0 || Number(item.frame.height) <= 0) {
+          issue(issues, { severity: 'error', path: `${at}.frame`, code: 'invalid_media_size', message: 'Media width and height must be positive', repairable: true });
+        }
+        for (const key of ['start', 'sourceStartFrame'] as const) if (item[key] !== undefined && (!Number.isInteger(item[key]) || Number(item[key]) < 0)) issue(issues, { severity: 'error', path: `${at}.${key}`, code: 'invalid_media_frame_index', message: `${key} must be a non-negative integer`, repairable: true });
+        if (item.duration !== undefined && (!Number.isInteger(item.duration) || Number(item.duration) <= 0)) issue(issues, { severity: 'error', path: `${at}.duration`, code: 'invalid_media_duration', message: 'duration must be a positive integer', repairable: true });
+        if (item.sourceFps !== undefined && (typeof item.sourceFps !== 'number' || !Number.isFinite(item.sourceFps) || item.sourceFps <= 0)) issue(issues, { severity: 'error', path: `${at}.sourceFps`, code: 'invalid_media_fps', message: 'sourceFps must be positive', repairable: true });
+        if (item.fit !== undefined && !['contain', 'cover', 'fill'].includes(String(item.fit))) issue(issues, { severity: 'error', path: `${at}.fit`, code: 'unsupported_media_fit', message: 'Use contain, cover, or fill', repairable: true });
+        if (item.enter !== undefined) {
+          if (!isObject(item.enter) || !['fade', 'rise', 'scale'].includes(String(item.enter.preset))) issue(issues, { severity: 'error', path: `${at}.enter.preset`, code: 'unsupported_media_motion', message: 'Use fade, rise, or scale', repairable: true });
+          if (!isObject(item.enter) || !Number.isInteger(item.enter.durationFrames) || Number(item.enter.durationFrames) <= 0) issue(issues, { severity: 'error', path: `${at}.enter.durationFrames`, code: 'invalid_media_motion_duration', message: 'durationFrames must be a positive integer', repairable: true });
+          if (isObject(item.enter) && item.enter.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(String(item.enter.easing))) issue(issues, { severity: 'error', path: `${at}.enter.easing`, code: 'unsupported_media_motion_easing', message: 'Unsupported easing', repairable: true });
+        }
+      });
+    }
+    if (scene.motion !== undefined) {
+      if (!isObject(scene.motion) || (!scene.motion.enter && !scene.motion.exit)) {
+        issue(issues, { severity: 'error', path: `${scenePath}.motion`, code: 'invalid_scene_motion', message: 'motion needs enter or exit', repairable: true });
+      } else {
+        for (const phase of ['enter', 'exit'] as const) {
+          const value = scene.motion[phase];
+          if (value === undefined) continue;
+          const at = `${scenePath}.motion.${phase}`;
+          if (!isObject(value) || !['fade', 'rise', 'scale'].includes(String(value.preset))) {
+            issue(issues, { severity: 'error', path: `${at}.preset`, code: 'unsupported_scene_motion', message: 'Use fade, rise, or scale', repairable: true });
+          }
+          if (!isObject(value) || !Number.isInteger(value.durationFrames) || Number(value.durationFrames) <= 0) {
+            issue(issues, { severity: 'error', path: `${at}.durationFrames`, code: 'invalid_scene_motion_duration', message: 'durationFrames must be a positive integer', repairable: true });
+          }
+          if (isObject(value) && value.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(String(value.easing))) {
+            issue(issues, { severity: 'error', path: `${at}.easing`, code: 'unsupported_scene_motion_easing', message: 'Unsupported easing', repairable: true });
+          }
+        }
+      }
+    }
     for (const id of collectAddressableIds(typedScene)) {
       if (addressableIds.has(id)) {
         issue(issues, {
@@ -1573,6 +1640,10 @@ export function validateExplainerDocument(input: unknown): CompositionIssue[] {
         suggestion: "Use an existing scene, node, or edge id as targetId.",
       });
     }
+  }
+
+  for (const assetIssue of validateExplainerAssetUris(doc as ExplainerDocument)) {
+    issue(issues, { ...assetIssue, repairable: true });
   }
 
   return issues;

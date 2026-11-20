@@ -107,6 +107,7 @@ export interface DrawShapeProps extends DrawOptions {
 
 export interface DrawImageProps extends DrawOptions {
   src: string;
+  motionPreset?: 'fade' | 'rise' | 'scale';
   position?: Point;
   size?: { width: number; height: number };
   traceMode?: 'outline' | 'full' | 'edges';

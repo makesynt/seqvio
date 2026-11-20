@@ -21,6 +21,7 @@ function sceneTargets(scene: SceneSpec): Set<string> {
   const ids = new Set<string>();
   const add = (value: unknown) => { if (typeof value === 'string' && value) ids.add(value); };
   add(scene.id);
+  (scene.media ?? []).forEach((item) => add(item.id));
   if (scene.type === 'diagram') { scene.nodes.forEach((n) => add(n.id)); scene.edges.forEach((e) => add(e.id)); scene.steps.forEach((s) => add(s.id)); }
   if (scene.type === 'whiteboard') scene.elements.forEach((e) => add(e.id));
   if (scene.type === 'code') scene.steps.forEach((s) => add(s.id));

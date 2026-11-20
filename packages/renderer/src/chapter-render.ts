@@ -8,12 +8,14 @@ import { promisify } from 'node:util';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  collectExplainerAssetIds,
   isExplainerDocument,
   syncRenderPlanWithDocument,
   type ExplainerDocument,
   type RenderPlanManifest,
   type ChapterRenderPlanEntry,
 } from '@seqvio/core';
+import { checkAssetManifest, validateAssetMediaUsage } from './asset-manifest';
 import { hasAudioInputs, muxAudioIntoVideo } from './audio-mux';
 import { render, type RenderOptions, type RenderProgress, type RenderResult } from './renderer';
 // @ts-ignore
@@ -28,6 +30,8 @@ export interface ChapterRenderOptions extends RenderOptions {
   presetName?: string;
   /** ExplainerDocument IR used to refresh hashes and frame ranges. */
   documentPath?: string;
+  /** Accepted external resources used by asset:// references in the IR. */
+  assetManifestPath?: string;
   /** Render only these chapter ids (useful for dev iteration). */
   onlyChapters?: string[];
 }
@@ -59,6 +63,9 @@ export function hashRenderSettings(
     jpegQuality: options.jpegQuality ?? null,
     whiteboardOptimize: options.whiteboardOptimize ?? null,
     burnCaptions: options.burnCaptions ?? false,
+    componentHash: fs.existsSync(options.component)
+      ? createHash('sha256').update(fs.readFileSync(options.component)).digest('hex')
+      : null,
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
 }
@@ -174,7 +181,17 @@ export async function renderChapters(
 
   if (options.documentPath) {
     const doc = loadExplainerDocument(options.documentPath);
-    const synced = syncRenderPlanWithDocument(plan, doc);
+    const referenced = collectExplainerAssetIds(doc);
+    const checked = options.assetManifestPath
+      ? await checkAssetManifest(options.assetManifestPath)
+      : undefined;
+    if (checked?.issues.length) throw new Error(checked.issues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+    for (const id of referenced) if (!checked?.hashes.has(id)) throw new Error(`Missing verified accepted asset://${id}`);
+    if (checked) {
+      const mediaIssues = validateAssetMediaUsage(doc, checked.manifest);
+      if (mediaIssues.length) throw new Error(mediaIssues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+    }
+    const synced = syncRenderPlanWithDocument(plan, doc, checked?.hashes);
     plan = synced.plan;
     changedChapterIds = synced.changedChapterIds;
     saveRenderPlan(planPath, plan);

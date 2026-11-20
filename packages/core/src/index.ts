@@ -59,3 +59,6 @@ export * from "./motion-grammar";
 export * from "./style-profile";
 export * from "./style-profile-runtime";
 export * from "./director";
+export * from "./assets";
+export * from "./scene-motion";
+export * from "./scene-media";

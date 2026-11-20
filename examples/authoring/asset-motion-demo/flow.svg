@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160">
+  <rect width="320" height="160" rx="18" fill="#10243a"/>
+  <rect x="20" y="48" width="100" height="64" rx="12" fill="#164e63" stroke="#38bdf8" stroke-width="3"/>
+  <rect x="200" y="48" width="100" height="64" rx="12" fill="#134e4a" stroke="#2dd4bf" stroke-width="3"/>
+  <path d="M124 80h68m-14-12 14 12-14 12" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="70" y="87" fill="white" font-family="sans-serif" font-size="20" text-anchor="middle">Client</text>
+  <text x="250" y="87" fill="white" font-family="sans-serif" font-size="20" text-anchor="middle">API</text>
+</svg>

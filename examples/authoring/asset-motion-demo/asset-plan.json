@@ -1,0 +1,14 @@
+{
+  "format": "seqvio-asset-plan",
+  "version": "1.0",
+  "id": "request-flow-assets",
+  "requirements": [
+    {
+      "id": "flow-illustration",
+      "sectionId": "request",
+      "kind": "image",
+      "role": "illustration",
+      "purpose": "Show the request moving from the client to the API"
+    }
+  ]
+}

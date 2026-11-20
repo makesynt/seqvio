@@ -11,6 +11,7 @@ If you are trying to use Seqvio today, read these first:
 | [`../README.md`](../README.md)                                                   | Top-level overview, skill-first quick start, and current capabilities                                 |
 | [`../skills/seqvio/SKILL.md`](../skills/seqvio/SKILL.md)                         | Agent production loop for authoring, narration, and rendering                                         |
 | [`AUTHORING-ARTIFACTS.md`](./AUTHORING-ARTIFACTS.md)                             | Human-readable editorial and visual design stages before executable IR                                |
+| [`ASSET-WORKFLOW.md`](./ASSET-WORKFLOW.md)                                         | External asset requests, accepted manifests, scene media, and motion                                   |
 | [`COMPOSITION-AUTHORING.md`](./COMPOSITION-AUTHORING.md)                         | Canonical TSX authoring and rendering contract                                                        |
 | [`EXPLANATION-BEAT-TIMING.md`](./EXPLANATION-BEAT-TIMING.md)                     | Joint narration/visual authoring and post-TTS alignment contract                                      |
 | [`STYLE-PLAYBOOK.md`](./STYLE-PLAYBOOK.md)                                       | Versioned visual profiles and semantic invariants                                                     |
@@ -34,6 +35,7 @@ These docs describe the repository as it exists today:
 | File                                                                                                           | Scope                                                                                         |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | [`AUTHORING-ARTIFACTS.md`](./AUTHORING-ARTIFACTS.md)                                                           | EditorialPlan, VisualDesignBrief, and ExplainerDocument boundaries                            |
+| [`ASSET-WORKFLOW.md`](./ASSET-WORKFLOW.md)                                                                       | AssetPlan, accepted files, media preflight, and motion controls                                |
 | [`COMPOSITION-AUTHORING.md`](./COMPOSITION-AUTHORING.md)                                                       | TSX authoring model, render contract, transitions, and timing rules                           |
 | [`EXPLANATION-BEAT-TIMING.md`](./EXPLANATION-BEAT-TIMING.md)                                                   | ExplanationBeat schema, scene integration, timing resolution, and QA repair                   |
 | [`STYLE-PLAYBOOK.md`](./STYLE-PLAYBOOK.md)                                                                     | Current profile schema, runtime application, and visual regression fixtures                   |

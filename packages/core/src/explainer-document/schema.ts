@@ -82,6 +82,12 @@ export interface VisualBeatAction {
   /** Negative values reveal before speech; positive values delay the action. */
   offsetMs?: number;
   minHoldMs?: number;
+  /** Optional visual treatment. v1 applies to whiteboard image targets. */
+  motion?: {
+    preset: 'fade' | 'rise' | 'scale';
+    durationFrames?: number;
+    easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+  };
 }
 
 export interface ExplanationBeatSpec extends AddressableElement {
@@ -436,14 +442,40 @@ export interface ManimSceneSpec {
   annotations?: AnnotationSpec[];
 }
 
-export type SceneSpec =
+export interface SceneMotionPhaseSpec {
+  preset: 'fade' | 'rise' | 'scale';
+  durationFrames: number;
+  easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+}
+
+/** Optional treatment of the scene canvas; all timing remains frame-derived. */
+export interface SceneMotionSpec {
+  enter?: SceneMotionPhaseSpec;
+  exit?: SceneMotionPhaseSpec;
+}
+
+/** A scene-local external picture contribution, independent of the scene family. */
+export interface SceneMediaSpec extends AddressableElement {
+  kind: 'image' | 'video';
+  src: string;
+  frame: { x: number; y: number; width: number; height: number };
+  start?: number;
+  duration?: number;
+  fit?: 'contain' | 'cover' | 'fill';
+  sourceStartFrame?: number;
+  sourceFps?: number;
+  enter?: SceneMotionPhaseSpec;
+}
+
+export type SceneSpec = (
   | WhiteboardSceneSpec
   | CodeSceneSpec
   | DiagramSceneSpec
   | InfographicSceneSpec
   | TerminalSceneSpec
   | BrowserSceneSpec
-  | ManimSceneSpec;
+  | ManimSceneSpec
+) & { motion?: SceneMotionSpec; media?: SceneMediaSpec[] };
 
 export interface ChapterSpec {
   id: string;

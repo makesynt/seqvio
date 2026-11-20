@@ -13,26 +13,33 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   buildRenderPlanFromDocument,
+  collectExplainerAssetIds,
   compileIr,
   isExplainerDocument,
+  resolveExplainerAssets,
   validateIr,
 } from '@seqvio/core';
 import {
+  formatAssetPlanningPrompt,
   formatAgentPlanningPrompt,
   formatEditorialPlanningPrompt,
   formatVisualDesignPrompt,
   type AgentPlanningOptions,
 } from './agent-contract';
+import { acceptAssetBindings, checkAssetManifest, loadAssetPlan, validateAssetMediaUsage } from './asset-manifest';
 
-type CommandName = 'compile' | 'validate' | 'plan-editorial' | 'plan-visual' | 'plan-agent' | 'frame-spec' | 'render-plan';
+type CommandName = 'compile' | 'validate' | 'plan-editorial' | 'plan-visual' | 'plan-assets' | 'accept-assets' | 'validate-assets' | 'plan-agent' | 'frame-spec' | 'render-plan';
 
 function printUsage(): void {
   console.log(`Usage:
   seqvio-generate plan-editorial --input <path> --write-prompt <path.md>
   seqvio-generate plan-visual --input <path> --editorial <EDITORIAL.md> --write-prompt <path.md>
-  seqvio-generate plan-agent --input <path> --editorial <EDITORIAL.md> --visual-design <VISUAL-DESIGN.md> --write-prompt <path.md>
+  seqvio-generate plan-assets --editorial <EDITORIAL.md> --visual-design <VISUAL-DESIGN.md> --write-prompt <path.md>
+  seqvio-generate accept-assets --plan <asset-plan.json> --bindings <bindings.json> --out <asset-manifest.json>
+  seqvio-generate plan-agent --input <path> --editorial <EDITORIAL.md> --visual-design <VISUAL-DESIGN.md> [--asset-plan <asset-plan.json>] --write-prompt <path.md>
+  seqvio-generate validate-assets --plan <asset-plan.json> --assets <asset-manifest.json>
   seqvio-generate validate --ir <path>
-  seqvio-generate compile --ir <path> --out <path.tsx>
+  seqvio-generate compile --ir <path> --out <path.tsx> [--assets <asset-manifest.json>]
   seqvio-generate render-plan --ir <path> --out <path.json>
   seqvio-generate --ir <path> --out <path.tsx>
   seqvio-generate frame-spec init [--style <name>] [--width n] [--height n] [--out <path>]
@@ -42,6 +49,10 @@ Options:
   --write-prompt <path>           Write host-agent task markdown
   --editorial <path>              Approved human-readable editorial plan
   --visual-design <path>          Approved human-readable visual design brief
+  --plan <path>                   Optional AssetPlan JSON for validate-assets
+  --asset-plan <path>             Approved AssetPlan for plan-agent IR authoring
+  --bindings <path>               Accepted id/path/origin mappings for accept-assets
+  --assets <path>                 Accepted AssetManifest JSON for compile/validate-assets
   --ir <path>                     Path to storyboard IR or ExplainerDocument JSON
   --out <path>                    Output TSX or FRAME.md path
   --language <code>               zh | en | auto (default: auto)
@@ -73,6 +84,9 @@ function parseArgs(argv: string[]): {
     maybeCommand === 'plan-editorial' ||
     maybeCommand === 'plan-visual' ||
     maybeCommand === 'plan-agent' ||
+    maybeCommand === 'plan-assets' ||
+    maybeCommand === 'accept-assets' ||
+    maybeCommand === 'validate-assets' ||
     maybeCommand === 'render-plan'
   ) {
     command = maybeCommand;
@@ -437,6 +451,37 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'plan-assets') {
+    const prompt = formatAssetPlanningPrompt(
+      readRequiredFile(args, 'editorial'),
+      readRequiredFile(args, 'visual-design'),
+    );
+    const promptPath = path.resolve(requireString(args, 'write-prompt'));
+    writeOutput(promptPath, prompt, Boolean(args.get('force')));
+    console.log(`Wrote asset planning task to ${promptPath}`);
+    return;
+  }
+
+  if (command === 'validate-assets') {
+    const plan = loadAssetPlan(path.resolve(requireString(args, 'plan')));
+    const result = await checkAssetManifest(path.resolve(requireString(args, 'assets')), plan);
+    const ok = result.issues.length === 0;
+    if (args.get('json')) console.log(JSON.stringify({ ok, issues: result.issues }, null, 2));
+    else if (ok) console.log(`Asset manifest is valid (${result.manifest.assets.length} accepted assets).`);
+    else for (const item of result.issues) console.error(`${item.code} ${item.path}: ${item.message}`);
+    process.exitCode = ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'accept-assets') {
+    const outPath = path.resolve(requireString(args, 'out'));
+    if (fs.existsSync(outPath) && !args.get('force')) throw new Error(`Output already exists (use --force to overwrite): ${outPath}`);
+    const plan = loadAssetPlan(path.resolve(requireString(args, 'plan')));
+    const manifest = await acceptAssetBindings(plan, path.resolve(requireString(args, 'bindings')), outPath);
+    console.log(`Accepted ${manifest.assets.length} assets into ${outPath}`);
+    return;
+  }
+
   if (command === 'plan-editorial' || command === 'plan-visual' || command === 'plan-agent') {
     const inputPath = path.resolve(requireString(args, 'input'));
     const promptPath = path.resolve(requireString(args, 'write-prompt'));
@@ -452,6 +497,9 @@ async function main(): Promise<void> {
         : formatAgentPlanningPrompt(content, options, {
             editorialPlan: readRequiredFile(args, 'editorial'),
             visualDesignBrief: readRequiredFile(args, 'visual-design'),
+            assetPlan: typeof args.get('asset-plan') === 'string'
+              ? JSON.stringify(loadAssetPlan(path.resolve(String(args.get('asset-plan')))), null, 2)
+              : undefined,
           });
     writeOutput(promptPath, prompt, Boolean(args.get('force')));
     console.log(`Wrote host-agent planning task to ${promptPath}`);
@@ -466,7 +514,18 @@ async function main(): Promise<void> {
     if (!isExplainerDocument(ir)) {
       throw new Error('render-plan requires an ExplainerDocument IR (format "seqvio-explainer").');
     }
-    const plan = buildRenderPlanFromDocument(ir);
+    const irIssues = validateIr(ir).filter((item) => item.severity === 'error');
+    if (irIssues.length) throw new Error(irIssues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+    const referenced = collectExplainerAssetIds(ir);
+    const assetsPath = args.get('assets');
+    const checked = typeof assetsPath === 'string' ? await checkAssetManifest(path.resolve(assetsPath)) : undefined;
+    if (checked?.issues.length) throw new Error(checked.issues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+    for (const id of referenced) if (!checked?.hashes.has(id)) throw new Error(`Missing verified accepted asset://${id}`);
+    if (checked) {
+      const mediaIssues = validateAssetMediaUsage(ir, checked.manifest);
+      if (mediaIssues.length) throw new Error(mediaIssues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+    }
+    const plan = buildRenderPlanFromDocument(ir, checked?.hashes);
     const outPath = path.resolve(requireString(args, 'out'));
     writeOutput(outPath, `${JSON.stringify(plan, null, 2)}\n`, Boolean(args.get('force')));
     console.log(`Wrote render plan (${plan.chapters.length} chapters) to ${outPath}`);
@@ -475,19 +534,39 @@ async function main(): Promise<void> {
 
   const storyboard = loadStoryboard(requireString(args, 'ir'));
   const issues = validateIr(storyboard);
+  const referencedIds = isExplainerDocument(storyboard) ? collectExplainerAssetIds(storyboard) : [];
+  const assetsPath = args.get('assets');
+  const checkedAssets = typeof assetsPath === 'string'
+    ? await checkAssetManifest(path.resolve(assetsPath))
+    : undefined;
+  const assetIssues = checkedAssets?.issues ?? [];
+  if (checkedAssets && issues.every((item) => item.severity !== 'error') && assetIssues.length === 0 && isExplainerDocument(storyboard)) {
+    assetIssues.push(...validateAssetMediaUsage(storyboard, checkedAssets.manifest));
+  }
+  for (const id of referencedIds) {
+    if (command === 'validate' && !checkedAssets) continue;
+    if (!checkedAssets?.urls.has(id)) assetIssues.push({
+      severity: 'error', path: `assets.${id}`, code: 'unresolved_asset',
+      message: `No verified accepted file for asset://${id}`,
+    });
+  }
 
   if (command === 'validate') {
-    const ok = reportIssues(issues, Boolean(args.get('json')));
+    const allIssues = [...issues, ...assetIssues];
+    const ok = reportIssues(allIssues, Boolean(args.get('json')));
     process.exit(ok ? 0 : 1);
   }
 
-  const ok = reportIssues(issues, Boolean(args.get('json')));
+  const ok = reportIssues([...issues, ...assetIssues], Boolean(args.get('json')));
   if (!ok) {
     throw new Error('Refusing to compile an invalid IR document.');
   }
 
   const outPath = path.resolve(requireString(args, 'out'));
-  const { code } = compileIr(storyboard);
+  const resolved = isExplainerDocument(storyboard) && checkedAssets
+    ? resolveExplainerAssets(storyboard, checkedAssets.urls)
+    : storyboard;
+  const { code } = compileIr(resolved);
   writeOutput(outPath, code, Boolean(args.get('force')));
   console.log(`Wrote composition to ${outPath}`);
 }

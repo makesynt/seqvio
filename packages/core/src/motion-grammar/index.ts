@@ -40,6 +40,7 @@ function targetsForScene(document: ExplainerDocument, sceneId: string): Set<stri
   if (!plan) return new Set();
   const ids = new Set<string>([sceneId]);
   const add = (id: string | undefined) => { if (id) ids.add(id); };
+  (plan.media ?? []).forEach((item) => add(item.id));
   if (plan.type === 'whiteboard') plan.elements.forEach((item) => add(item.id));
   if (plan.type === 'code' || plan.type === 'diagram') plan.steps.forEach((item) => add(item.id));
   if (plan.type === 'diagram') { plan.nodes.forEach((item) => add(item.id)); plan.edges.forEach((item) => add(item.id)); }

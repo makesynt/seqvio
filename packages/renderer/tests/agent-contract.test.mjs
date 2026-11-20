@@ -55,6 +55,18 @@ describe('agent-contract', () => {
     assert.match(visual, /real\s+capture material/);
   });
 
+  it('passes approved asset ids and scene motion constraints into IR authoring', () => {
+    const prompt = formatAgentPlanningPrompt('Explain a request', { irFormat: 'explainer' }, {
+      editorialPlan: '# Editorial Plan: Request',
+      visualDesignBrief: '# Visual Design Brief: Request',
+      assetPlan: '{"requirements":[{"id":"flow-image"}]}',
+    });
+    assert.match(prompt, /Approved AssetPlan/);
+    assert.match(prompt, /flow-image/);
+    assert.match(prompt, /scene\.media/);
+    assert.match(prompt, /motion\.enter/);
+  });
+
   it('describes all optional editorial patterns without adding scene capabilities', () => {
     const catalog = formatExplanationPatternCatalog();
     assert.equal(catalog.split('Suggested arc:').length - 1, 6);

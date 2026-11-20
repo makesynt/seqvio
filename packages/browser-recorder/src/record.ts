@@ -84,6 +84,7 @@ export async function recordPlan(
   const renderFps = plan.renderFps ?? 30;
   const browser = await puppeteer.launch({
     headless: true,
+    protocolTimeout: 300_000,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
@@ -112,12 +113,19 @@ export async function recordPlan(
   let frameCount = 0;
   let captureEndedAt = 0;
   let stopCapture = false;
+  let capturePaused = false;
+  let captureInFlight = false;
   let captureError: Error | undefined;
 
   const captureLoop = (async () => {
     const frameInterval = 1000 / captureFps;
     while (!stopCapture) {
+      if (capturePaused) {
+        await delay(25);
+        continue;
+      }
       try {
+        captureInFlight = true;
         await page.screenshot({
           path: path.join(
             framesDir,
@@ -128,9 +136,11 @@ export async function recordPlan(
           optimizeForSpeed: true,
         });
         frameCount += 1;
+        captureInFlight = false;
         const waitMs = startedAt + frameCount * frameInterval - Date.now();
         if (waitMs > 0) await delay(waitMs);
       } catch (error) {
+        captureInFlight = false;
         captureError =
           error instanceof Error ? error : new Error(String(error));
         stopCapture = true;
@@ -246,11 +256,17 @@ export async function recordPlan(
       } else if (action.type === "navigate") {
         await collectPrivacyStatus();
         resetFocus(action.id);
-        await page.goto(action.value!, {
-          waitUntil: "networkidle2",
-          timeout: 60000,
-        });
-        await installPrivacyMasks(page, plan.privacy);
+        capturePaused = true;
+        while (captureInFlight) await delay(25);
+        try {
+          await page.goto(action.value!, {
+            waitUntil: "networkidle2",
+            timeout: 60000,
+          });
+          await installPrivacyMasks(page, plan.privacy);
+        } finally {
+          capturePaused = false;
+        }
       } else if (action.type === "press") {
         resetFocus(action.id);
         await page.keyboard.press(action.key! as KeyInput);

@@ -1,0 +1,29 @@
+{
+  "format": "seqvio-explainer",
+  "schemaVersion": "1.0",
+  "id": "request-flow",
+  "width": 640,
+  "height": 360,
+  "fps": 30,
+  "scenes": [
+    {
+      "type": "whiteboard",
+      "id": "request",
+      "motion": { "enter": { "preset": "rise", "durationFrames": 10 } },
+      "elements": [
+        { "id": "heading", "type": "text", "text": "A request reaches an API", "position": { "x": 320, "y": 56 }, "fontSize": 28, "align": "center", "start": 0, "duration": 12 },
+        { "id": "flow-image", "type": "image", "src": "asset://flow-illustration", "position": { "x": 160, "y": 125 }, "size": { "width": 320, "height": 160 }, "start": 20, "duration": 15 }
+      ],
+      "media": [
+        { "id": "flow-inset", "kind": "image", "src": "asset://flow-illustration", "frame": { "x": 450, "y": 270, "width": 160, "height": 80 }, "duration": 70, "enter": { "preset": "fade", "durationFrames": 8 } }
+      ],
+      "explanation": {
+        "cues": [{ "id": "voice", "text": "A client sends a request. The API receives it." }],
+        "beats": [
+          { "id": "client", "cueId": "voice", "anchor": { "text": "client sends a request" }, "visuals": [{ "targetId": "heading", "action": "reveal" }] },
+          { "id": "api", "cueId": "voice", "anchor": { "text": "API receives it" }, "visuals": [{ "targetId": "flow-image", "action": "reveal", "motion": { "preset": "fade", "durationFrames": 16 } }, { "targetId": "flow-inset", "action": "reveal" }] }
+        ]
+      }
+    }
+  ]
+}

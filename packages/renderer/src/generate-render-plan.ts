@@ -22,6 +22,8 @@ export interface RenderSettings {
   fps: number;
   quality: string;
   pixelRatio: number;
+  /** Exact authoring/component and accepted-resource bytes for cache safety. */
+  dependencyHash?: string;
 }
 
 export interface ManifestCue {

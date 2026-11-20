@@ -56,6 +56,7 @@ const DrawImageComponent: React.FC<DrawImageProps> = ({
   duration,
   easing = 'ease-out',
   traceMode = 'outline',
+  motionPreset = 'scale',
   annotationId,
 }) => {
   const drawId = useId();
@@ -73,7 +74,11 @@ const DrawImageComponent: React.FC<DrawImageProps> = ({
     width: size.width,
     height: size.height,
     opacity: progress,
-    transform: `scale(${0.8 + progress * 0.2})`,
+    transform: motionPreset === 'rise'
+      ? `translateY(${(1 - progress) * 24}px)`
+      : motionPreset === 'fade'
+        ? 'none'
+        : `scale(${0.8 + progress * 0.2})`,
     transition: 'none'
   };
 

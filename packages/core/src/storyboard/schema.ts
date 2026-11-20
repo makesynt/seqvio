@@ -89,6 +89,8 @@ export interface ShapeElement extends BaseElement {
 export interface ImageElement extends BaseElement {
   type: 'image';
   src: string;
+  /** Frame-derived image entrance; omission preserves the original treatment. */
+  motionPreset?: 'fade' | 'rise' | 'scale';
   position?: Vec2;
   size?: Size;
 }

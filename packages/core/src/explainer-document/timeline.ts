@@ -11,6 +11,7 @@ import {
 } from './schema';
 import { resolveScenePacing } from '../pacing';
 import { resolvePacingProfile } from '../pacing';
+import { collectExplainerAssetIds } from '../assets';
 
 export interface DocumentTimelineScene {
   id: string;
@@ -107,9 +108,11 @@ export function hashStableJson(value: unknown): string {
 
 export function chapterContentHash(
   doc: ExplainerDocument,
-  chapter: ChapterSpec
+  chapter: ChapterSpec,
+  assetHashes: ReadonlyMap<string, string> = new Map(),
 ): string {
   const sceneById = new Map(doc.scenes.map((scene) => [scene.id, scene]));
+  const chapterScenes = chapter.sceneIds.map((id) => sceneById.get(id)).filter((scene): scene is SceneSpec => Boolean(scene));
   const payload = {
     compositionId: doc.id,
     format: doc.format,
@@ -119,12 +122,18 @@ export function chapterContentHash(
     fps: doc.fps,
     transitionDuration: doc.transitionDuration,
     chapterId: chapter.id,
-    scenes: chapter.sceneIds.map((id) => sceneById.get(id)),
+    scenes: chapterScenes,
+    assets: collectExplainerAssetIds({ ...doc, scenes: chapterScenes })
+      .sort()
+      .map((id) => [id, assetHashes.get(id) ?? null]),
   };
   return hashStableJson(payload);
 }
 
-export function buildRenderPlanFromDocument(doc: ExplainerDocument): RenderPlanManifest {
+export function buildRenderPlanFromDocument(
+  doc: ExplainerDocument,
+  assetHashes: ReadonlyMap<string, string> = new Map(),
+): RenderPlanManifest {
   const timeline = computeDocumentTimeline(doc);
   const chapters =
     doc.chapters && doc.chapters.length > 0
@@ -139,7 +148,7 @@ export function buildRenderPlanFromDocument(doc: ExplainerDocument): RenderPlanM
         id: chapter.id,
         startFrame: range.startFrame,
         endFrame: range.endFrame,
-        contentHash: chapterContentHash(doc, chapter),
+        contentHash: chapterContentHash(doc, chapter, assetHashes),
         status: 'pending' as const,
       };
     }),
@@ -157,9 +166,10 @@ export interface SyncRenderPlanResult {
  */
 export function syncRenderPlanWithDocument(
   plan: RenderPlanManifest,
-  doc: ExplainerDocument
+  doc: ExplainerDocument,
+  assetHashes: ReadonlyMap<string, string> = new Map(),
 ): SyncRenderPlanResult {
-  const fresh = buildRenderPlanFromDocument(doc);
+  const fresh = buildRenderPlanFromDocument(doc, assetHashes);
   const previous = new Map(plan.chapters.map((chapter) => [chapter.id, chapter]));
   const changedChapterIds: string[] = [];
 

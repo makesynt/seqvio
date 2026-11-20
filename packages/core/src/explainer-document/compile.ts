@@ -393,7 +393,14 @@ export function compileExplainerDocumentToTsx(
   const sceneTree = pacedDoc.scenes
     .map((scene, index) => {
       const durationAttr = ` duration={${sceneDurations[index]}}`;
-      const tag = `      <Scene id=${JSON.stringify(scene.id)}${durationAttr}>\n        <DesignStage>\n          <${sceneNames[index]} />\n        </DesignStage>\n      </Scene>`;
+      const visual = `          <${sceneNames[index]} />`;
+      const withMedia = scene.media?.length
+        ? `          <div style={{ position: 'relative', width: '100%', height: '100%' }}>\n${visual}\n            <SceneMediaLayer items={${JSON.stringify(scene.media)}} sceneDuration={${sceneDurations[index]}} />\n          </div>`
+        : visual;
+      const content = scene.motion
+        ? `          <SceneMotionStage motion={${JSON.stringify(scene.motion)}} durationFrames={${sceneDurations[index]}}>\n${withMedia}\n          </SceneMotionStage>`
+        : withMedia;
+      const tag = `      <Scene id=${JSON.stringify(scene.id)}${durationAttr}>\n        <DesignStage>\n${content}\n        </DesignStage>\n      </Scene>`;
       const needsTransition = index < doc.scenes.length - 1 && r.transitionDuration > 0;
       const transition = needsTransition
         ? `\n      <Transition type="fade" duration={${r.transitionDuration}} />`
@@ -445,7 +452,7 @@ const STYLE = getSeqvioStylePreset(STYLE_ID) ?? {
   const code = `// AUTO-GENERATED from a Seqvio ExplainerDocument. Safe to edit by hand.
 import React from 'react';
 import type { RenderableMeta } from '@seqvio/core';
-import { DesignStage, StyleProfileProvider, VideoComposition, Scene, Transition } from '@seqvio/core';
+import { DesignStage, SceneMediaLayer, SceneMotionStage, StyleProfileProvider, VideoComposition, Scene, Transition } from '@seqvio/core';
 ${whiteboardImports}
 ${technicalImports}
 ${productDemoImports}

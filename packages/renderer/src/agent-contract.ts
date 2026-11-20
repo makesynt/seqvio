@@ -31,6 +31,7 @@ export interface AgentPlanningOptions {
 export interface AgentAuthoringContext {
   editorialPlan?: string;
   visualDesignBrief?: string;
+  assetPlan?: string;
 }
 
 export function formatExplanationPatternCatalog(): string {
@@ -118,6 +119,9 @@ The brief must contain these headings:
 For every editorial section, choose one supported visual form: whiteboard, code,
 diagram, infographic, terminal, browser, or manim. Terminal/browser may only be selected when real
 capture material exists; otherwise choose a truthful authored fallback.
+For each section, identify any external image, video, audio, captured, or Manim
+asset needed. State its purpose and source. Prefer native Seqvio graphics when
+they explain the idea clearly; do not request decorative media by default.
 Declare visualRole, one focalTarget, evidenceSource, a maximum concurrent
 onScreenTextBudget in words, and transitionIntent. Narration carries full
 sentences; screen text carries labels, keywords, commands, filenames, and short
@@ -133,6 +137,31 @@ ${content}
 ## Approved Editorial Plan
 
 ${editorialPlan}
+`;
+}
+
+export function formatAssetPlanningPrompt(editorialPlan: string, visualDesignBrief: string): string {
+  return `# Seqvio Asset Planning Task
+
+Produce one JSON AssetPlan for the approved editorial and visual design. This
+plan records external resources only. Native whiteboard, code, diagram, and
+infographic elements are not files and do not belong in requirements.
+
+Use format "seqvio-asset-plan", version "1.0", a stable id, and requirements.
+Each requirement has id, sectionId, kind (image|video|audio|capture|manim),
+role (evidence|explanation|illustration|brand), purpose, and optional direction.
+sectionId must name an approved Editorial section. Use an empty requirements
+array when the work needs no external resource. Do not invent captured evidence.
+Do not choose a model provider or claim that a requested file exists.
+Return JSON only.
+
+## Approved Editorial Plan
+
+${editorialPlan}
+
+## Approved Visual Design Brief
+
+${visualDesignBrief}
 `;
 }
 
@@ -209,6 +238,14 @@ Rules:
 - Let a scene hold after narration when the viewer needs reading time; never shorten a scene below its narration budget.
 - Prefer semantic actions over pixel coordinates for code and diagram scenes.
 - Annotations must use targetId referencing an existing scene/node/edge id.
+- A scene may specify motion.enter or motion.exit with preset fade, rise, or scale,
+  durationFrames, and optional easing. Follow a user-specified scene motion when present.
+- External images or videos may be placed in scene.media with id, kind, src,
+  destination frame, optional start/duration/fit/sourceFps, and optional enter motion.
+  A Beat may target a media id. A whiteboard image Beat may specify a fade, rise,
+  or scale motion override. Other Beat targets do not support motion overrides.
+- When an AssetPlan is supplied, use asset://<id> only for requirements in that plan.
+  Keep the reference stable in the IR; do not invent a file path or provider output.
 
 Public agent-authorable scene types:
 ${formatAgentSceneCapabilities()}
@@ -386,6 +423,9 @@ export function formatAgentPlanningPrompt(
   }
 
   const approvedAuthoring = `\n## Approved Editorial Plan\n\n${context.editorialPlan}\n\n## Approved Visual Design Brief\n\n${context.visualDesignBrief}\n`;
+  const approvedAssets = context.assetPlan
+    ? `\n## Approved AssetPlan\n\n${context.assetPlan}\n\nUse these stable asset ids for external media. Native graphics need no asset reference.\n`
+    : '';
 
   return `# Seqvio Agent Planning Task
 
@@ -404,6 +444,7 @@ ${describeDomain(options.domain)}
 Target ${options.maxScenes ?? 5} scenes.
 IR format: ${irFormat}.
 ${approvedAuthoring}
+${approvedAssets}
 
 Return ONLY the JSON object.
 

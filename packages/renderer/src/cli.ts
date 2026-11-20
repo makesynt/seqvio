@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { createHash } from 'node:crypto';
 import { render, RenderOptions, RenderResult } from './renderer';
 import { renderChapters, type ChapterRenderReport } from './chapter-render';
 import { SEQVIO_BRAND } from './brand';
@@ -14,6 +15,7 @@ import {
   type ManifestCue,
   type RenderSettings,
 } from './generate-render-plan';
+import { checkAssetManifest } from './asset-manifest';
 // @ts-ignore
 import ffmpegPath from '@ffmpeg-installer/ffmpeg';
 
@@ -63,6 +65,7 @@ Options:
   --renderPlan <path>   Chapter render plan JSON (from seqvio-generate render-plan)
   --chapterDir <path>   Directory for chapter MP4 outputs and render-report.json
   --ir <path>           ExplainerDocument JSON; refreshes hashes/frame ranges
+  --assets <path>       Accepted AssetManifest for chapter dependency hashing
   --onlyChapters <ids>  Comma-separated chapter ids to render (stitch still uses full plan)
   --resume              Skip chapters whose content/settings hash already rendered
   --chapters            Auto-generate render plan from composition + manifest and
@@ -106,6 +109,7 @@ function parseArgs(argv: string[]): {
   renderPlan?: string;
   chapterDir?: string;
   documentPath?: string;
+  assetManifestPath?: string;
   onlyChapters?: string[];
   resume?: boolean;
   chapters?: boolean;
@@ -173,6 +177,7 @@ function parseArgs(argv: string[]): {
   const renderPlan = args.get('renderPlan');
   const chapterDir = args.get('chapterDir');
   const documentPath = args.get('ir');
+  const assetManifestPath = args.get('assets');
   const onlyChaptersRaw = args.get('onlyChapters');
 
   const options: RenderOptions = {
@@ -209,6 +214,7 @@ function parseArgs(argv: string[]): {
     renderPlan: typeof renderPlan === 'string' ? path.resolve(renderPlan) : undefined,
     chapterDir: typeof chapterDir === 'string' ? path.resolve(chapterDir) : undefined,
     documentPath: typeof documentPath === 'string' ? path.resolve(documentPath) : undefined,
+    assetManifestPath: typeof assetManifestPath === 'string' ? path.resolve(assetManifestPath) : undefined,
     onlyChapters:
       typeof onlyChaptersRaw === 'string'
         ? onlyChaptersRaw.split(',').map((id) => id.trim()).filter(Boolean)
@@ -405,7 +411,7 @@ async function remuxAudio(options: {
 
 async function main(): Promise<void> {
   try {
-    const { options, preset, renderPlan, chapterDir, documentPath, onlyChapters, resume, chapters: useChapters, remuxAudio: isRemux, videoInput } = parseArgs(process.argv.slice(2));
+    const { options, preset, renderPlan, chapterDir, documentPath, assetManifestPath, onlyChapters, resume, chapters: useChapters, remuxAudio: isRemux, videoInput } = parseArgs(process.argv.slice(2));
 
     if (isRemux) {
       if (!options.audioManifest || !videoInput) {
@@ -437,6 +443,12 @@ async function main(): Promise<void> {
         chapterDir ?? path.join(outputDir, '.chapters');
       const compositionId =
         path.basename(options.component, path.extname(options.component));
+      const checkedAssets = assetManifestPath ? await checkAssetManifest(assetManifestPath) : undefined;
+      if (checkedAssets?.issues.length) throw new Error(checkedAssets.issues.map((item) => `${item.path}: ${item.message}`).join('\n'));
+      const dependencyHash = createHash('sha256')
+        .update(fs.readFileSync(options.component))
+        .update(JSON.stringify([...checkedAssets?.hashes.entries() ?? []].sort()))
+        .digest('hex');
 
       // Build render settings for content hashing.
       const settings: RenderSettings = {
@@ -445,6 +457,7 @@ async function main(): Promise<void> {
         fps: options.fps ?? 0,
         quality: options.quality ?? 'medium',
         pixelRatio: options.pixelRatio ?? 1,
+        dependencyHash,
       };
 
       // Read resolved manifest cues.
@@ -498,6 +511,7 @@ async function main(): Promise<void> {
           chapterDir: chapterOutDir,
           resume: true,  // chapters mode always caches (delete .render-plan.json to reset)
           presetName: preset,
+          assetManifestPath,
         },
         (progress) => {
           if (progress.percent !== undefined) {
@@ -535,6 +549,7 @@ async function main(): Promise<void> {
           resume,
           presetName: preset,
           documentPath,
+          assetManifestPath,
           onlyChapters,
         },
         (progress) => {

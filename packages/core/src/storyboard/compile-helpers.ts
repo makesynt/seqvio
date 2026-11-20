@@ -94,6 +94,7 @@ export function compileElement(el: StoryboardElement): string {
       return (
         `      <DrawImage` +
         jsxAttr('src', el.src) +
+        jsxAttr('motionPreset', el.motionPreset) +
         vecAttr('position', el.position) +
         (el.size ? ` size={{ width: ${el.size.width}, height: ${el.size.height} }}` : '') +
         commonDrawAttrs(el) +

@@ -10,24 +10,35 @@ ideas into narrated explainer videos. Use this production loop for **new topics*
 
 1. create and review `EDITORIAL.md` with `seqvio-generate plan-editorial`
 2. create and review `VISUAL-DESIGN.md` with `seqvio-generate plan-visual`
-3. use both approved artifacts with `seqvio-generate plan-agent`, then let the
+3. write an `AssetPlan` with `seqvio-generate plan-assets` when external media
+   is needed; let the host prepare files and accept them into an `AssetManifest`
+4. use approved artifacts and optional `--asset-plan` with `seqvio-generate plan-agent`, then let the
    host agent produce ExplainerDocument with narration cues and ExplanationBeats
    authored together
-4. validate and compile the IR to TSX with logical source timing
-5. for long explainers, optionally run `seqvio-generate render-plan` and render
+5. validate and compile the IR to TSX with logical source timing and `--assets`
+   when it references accepted files
+6. for long explainers, optionally run `seqvio-generate render-plan` and render
    chapters with `--resume`
-6. extract and synthesize with `seqvio-audio`, which resolves phrase anchors and
+7. extract and synthesize with `seqvio-audio`, which resolves phrase anchors and
    semantic scene time maps
-7. optionally review `seqvio-audio plan-sfx`, author the approved SoundCues,
+8. optionally review `seqvio-audio plan-sfx`, author the approved SoundCues,
    and resolve them with `seqvio-audio resolve-sfx`; Seqvio does not require
    HyperFrames or an online media provider
-8. run `seqvio-qa` with the resolved audio manifest, then render with
+9. run `seqvio-qa` with the resolved audio manifest, then render with
    `seqvio-render`
 
 Storyboard v1 remains supported for whiteboard-only input. It is not the default
 contract for new captured or technical explainers.
 
 Seqvio itself does not call AI or planner APIs. Creative planning happens in the host agent; Seqvio validates, compiles, and renders deterministically.
+
+Reference video is optional. For a topic, document, or real capture, start from
+the source itself. External images and B-roll use stable `asset://id` references
+from an accepted manifest; native graphics need no asset request. The current
+asset commands and media preflight are in [the asset workflow](../../docs/ASSET-WORKFLOW.md).
+If the user specifies a scene treatment, preserve it in that scene's
+`motion.enter` or `motion.exit` (`fade`, `rise`, or `scale`). A whiteboard image
+Beat may also set its own entrance motion.
 
 Manual TSX authoring is still valid for polish:
 

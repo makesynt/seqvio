@@ -28,6 +28,10 @@ Node.js maintainers who understand npm and CI but do not routinely debug native 
 
 The rebuild command can succeed while npm blocks the install script that produces pty.node, so verification must test both the artifact and the import.
 
+## Hook
+
+The rebuild command reports success, but pty.node is still absent.
+
 ## Explanation Strategy
 
 ### Causal diagnosis
